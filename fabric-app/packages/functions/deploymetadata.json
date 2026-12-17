@@ -1,0 +1,148 @@
+{
+  "runtime": "TypeScript",
+  "functionsMetadata": [
+    {
+      "name": "saveRequest",
+      "scriptFile": "src\\function_app.ts",
+      "bindings": [
+        {
+          "name": "req",
+          "type": "httpTrigger",
+          "direction": "in",
+          "authLevel": "anonymous",
+          "methods": [
+            "post"
+          ],
+          "route": "saveRequest"
+        },
+        {
+          "name": "$return",
+          "type": "http",
+          "direction": "out"
+        }
+      ],
+      "fabricProperties": {
+        "fabricMetadataSchemaVersion": "1.0",
+        "fabricFunctionReturnType": "Promise<{ id: string }>",
+        "fabricFunctionParameters": [
+          {
+            "name": "id",
+            "dataType": "string",
+            "hasDefaultValue": false
+          },
+          {
+            "name": "title",
+            "dataType": "string",
+            "hasDefaultValue": false
+          },
+          {
+            "name": "notes",
+            "dataType": "string",
+            "hasDefaultValue": false
+          },
+          {
+            "name": "done",
+            "dataType": "boolean",
+            "hasDefaultValue": false
+          },
+          {
+            "name": "isNew",
+            "dataType": "boolean",
+            "hasDefaultValue": false
+          },
+          {
+            "name": "ctx",
+            "dataType": "RayfinContext<UniversalAppSchema>",
+            "hasDefaultValue": false
+          }
+        ]
+      },
+      "functionCode": "udf.func(\n  'saveRequest',\n  async (\n    id: string, title: string, notes: string, done: boolean, isNew: boolean,\n    ctx: RayfinContext<UniversalAppSchema>\n  ): Promise<{ id: string }> => {\n    const request = validateRequest(title, notes);\n    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) ||\n        typeof done !== 'boolean' || typeof isNew !== 'boolean') {\n      throw new Error('登録IDまたは入力形式が不正です。画面を更新してください。');\n    }\n    const data = ctx.getDataClient();\n    if (isNew) {\n      return await data.Item.create({\n        id, ...request, done, createdAt: new Date(), owner_id: ctx.user.id,\n      });\n    }\n    return await data.Item.update({ id }, { ...request, done });\n  },\n  []\n)",
+      "capabilities": []
+    },
+    {
+      "name": "chat",
+      "scriptFile": "src\\function_app.ts",
+      "bindings": [
+        {
+          "name": "req",
+          "type": "httpTrigger",
+          "direction": "in",
+          "authLevel": "anonymous",
+          "methods": [
+            "post"
+          ],
+          "route": "chat"
+        },
+        {
+          "name": "$return",
+          "type": "http",
+          "direction": "out"
+        }
+      ],
+      "fabricProperties": {
+        "fabricMetadataSchemaVersion": "1.0",
+        "fabricFunctionReturnType": "Promise<{\n    ok: boolean; message: string; action: 'none' | 'create-request' | 'show-sales';\n    title: string; notes: string; year: number;\n  }>",
+        "fabricFunctionParameters": [
+          {
+            "name": "message",
+            "dataType": "string",
+            "hasDefaultValue": false
+          },
+          {
+            "name": "ctx",
+            "dataType": "RayfinContext<UniversalAppSchema>",
+            "hasDefaultValue": false
+          }
+        ]
+      },
+      "functionCode": "udf.func(\n  'chat',\n  async (message: string, ctx: RayfinContext<UniversalAppSchema>): Promise<{\n    ok: boolean; message: string; action: 'none' | 'create-request' | 'show-sales';\n    title: string; notes: string; year: number;\n  }> => {\n    let key: string;\n    try { key = ctx.Secrets.FOUNDRY_API_KEY; } catch {\n      return {\n        ok: false, message: 'FOUNDRY_API_KEYが未設定です。Fabricのシークレットへ登録してください。',\n        action: 'none', title: '', notes: '', year: 0,\n      };\n    }\n    return askModel(message, key);\n  },\n  []\n)",
+      "capabilities": []
+    },
+    {
+      "name": "transcribe",
+      "scriptFile": "src\\function_app.ts",
+      "bindings": [
+        {
+          "name": "req",
+          "type": "httpTrigger",
+          "direction": "in",
+          "authLevel": "anonymous",
+          "methods": [
+            "post"
+          ],
+          "route": "transcribe"
+        },
+        {
+          "name": "$return",
+          "type": "http",
+          "direction": "out"
+        }
+      ],
+      "fabricProperties": {
+        "fabricMetadataSchemaVersion": "1.0",
+        "fabricFunctionReturnType": "Promise<{\n    ok: boolean; message: string; text: string;\n  }>",
+        "fabricFunctionParameters": [
+          {
+            "name": "audioBase64",
+            "dataType": "string",
+            "hasDefaultValue": false
+          },
+          {
+            "name": "ctx",
+            "dataType": "RayfinContext<UniversalAppSchema>",
+            "hasDefaultValue": false
+          }
+        ]
+      },
+      "functionCode": "udf.func(\n  'transcribe',\n  async (audioBase64: string, ctx: RayfinContext<UniversalAppSchema>): Promise<{\n    ok: boolean; message: string; text: string;\n  }> => {\n    let key: string;\n    let endpoint: string;\n    try {\n      key = ctx.Secrets.SPEECH_KEY;\n      endpoint = ctx.Secrets.SPEECH_ENDPOINT;\n    } catch {\n      return { ok: false, message: 'Azure AI Speechが未設定です。SPEECH_KEYとSPEECH_ENDPOINTを登録してください。', text: '' };\n    }\n    return recognizeSpeech(audioBase64, endpoint, key);\n  },\n  []\n)",
+      "capabilities": []
+    }
+  ],
+  "packageVersions": {
+    "@microsoft/fabric-user-data-functions": "2.1.0"
+  },
+  "workerCapabilities": [
+    "secrets-endpoint"
+  ]
+}

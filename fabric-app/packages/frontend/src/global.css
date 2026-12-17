@@ -17,16 +17,16 @@
   /* Color tokens — light theme
      Usage: bg-*, text-*, border-* (e.g. bg-primary text-primary-foreground)
      Each token has a -foreground pair for text on that surface. */
-  --color-background: #ffffff; /* page background */
-  --color-foreground: #242424; /* default text */
+  --color-background: #f6f3ee; /* page background */
+  --color-foreground: #302a24; /* default text */
 
-  --color-card: #ffffff; /* card surfaces */
+  --color-card: #fffef9; /* card surfaces */
   --color-card-foreground: #242424;
 
   --color-popover: #ffffff; /* popover/dropdown surfaces */
   --color-popover-foreground: #242424;
 
-  --color-primary: #0f6cbd; /* primary actions & buttons */
+  --color-primary: #705039; /* primary actions & buttons */
   --color-primary-foreground: #ffffff;
 
   --color-secondary: #fafafa; /* secondary actions */
@@ -43,7 +43,7 @@
 
   --color-border: #e0e0e0; /* default border */
   --color-input: #e0e0e0; /* input field borders */
-  --color-ring: #0f6cbd; /* focus rings */
+  --color-ring: #705039; /* focus rings */
 
   --radius-none: 0;
   --radius-sm: 2px;
@@ -109,13 +109,9 @@
   /* Font Families
      Usage: font-* (e.g. font-heading, font-base) */
   --font-heading:
-    'Segoe UI', 'Segoe UI Web (West European)',
-    /* headings, titles, display text */ -apple-system, BlinkMacSystemFont,
-    Roboto, 'Helvetica Neue', sans-serif;
+    'Yu Mincho', Georgia, serif;
   --font-base:
-    'Segoe UI', 'Segoe UI Web (West European)',
-    /* body text, labels, UI controls */ -apple-system, BlinkMacSystemFont,
-    Roboto, 'Helvetica Neue', sans-serif;
+    'Yu Gothic UI', 'Segoe UI', sans-serif;
   --font-monospace:
     Consolas, 'Courier New', Courier, monospace; /* code, pre-formatted text */
   --font-numeric:
@@ -142,17 +138,17 @@
 @layer base {
   .dark {
     /* Color tokens — dark theme */
-    --color-background: #292929;
+    --color-background: #211e19;
     --color-foreground: #ffffff;
 
-    --color-card: #292929;
+    --color-card: #2c2821;
     --color-card-foreground: #ffffff;
 
     --color-popover: #292929;
     --color-popover-foreground: #ffffff;
 
-    --color-primary: #115ea3;
-    --color-primary-foreground: #ffffff;
+    --color-primary: #d3b18c;
+    --color-primary-foreground: #211e19;
 
     --color-secondary: #1f1f1f;
     --color-secondary-foreground: #ffffff;
@@ -182,8 +178,10 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-base text-foreground antialiased;
   }
+
+  input, select, textarea, button { font-family: inherit; }
 }
 
 html,

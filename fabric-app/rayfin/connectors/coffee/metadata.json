@@ -1,0 +1,57 @@
+{
+  "source": "coffee",
+  "connector": "fabric-sqlanalytics",
+  "connectionString": "jy3pry5ucasuvg7ytfa6ta3dee-anylvgvboc5e7num7wcadjfh5i.datawarehouse.fabric.microsoft.com",
+  "discoveredAt": "2026-12-17T08:27:07.872Z",
+  "schemas": [
+    {
+      "schemaName": "dbo",
+      "tables": [
+        {
+          "tableName": "contoso_monthly_sales",
+          "columns": [
+            {
+              "columnName": "id",
+              "dataType": "varchar",
+              "isNullable": true,
+              "maxLength": -1
+            },
+            {
+              "columnName": "year",
+              "dataType": "int",
+              "isNullable": true,
+              "precision": 10,
+              "scale": 0
+            },
+            {
+              "columnName": "month",
+              "dataType": "varchar",
+              "isNullable": true,
+              "maxLength": -1
+            },
+            {
+              "columnName": "channel",
+              "dataType": "varchar",
+              "isNullable": true,
+              "maxLength": -1
+            },
+            {
+              "columnName": "order_count",
+              "dataType": "int",
+              "isNullable": true,
+              "precision": 10,
+              "scale": 0
+            },
+            {
+              "columnName": "total_sales",
+              "dataType": "decimal",
+              "isNullable": true,
+              "precision": 18,
+              "scale": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

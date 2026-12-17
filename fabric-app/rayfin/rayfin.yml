@@ -1,6 +1,13 @@
 id: fabric-app
 name: fabric-app
 version: 1.0.0
+secrets:
+  - name: FOUNDRY_API_KEY
+    description: API key for the existing Foundry model; server-side only.
+  - name: SPEECH_KEY
+    description: API key for Azure AI Speech; server-side only.
+  - name: SPEECH_ENDPOINT
+    description: HTTPS custom subdomain endpoint of Azure AI Speech.
 services:
   auth:
     enabled: true
@@ -11,10 +18,13 @@ services:
       enabled: false
     allowedRedirectUris:
       - http://localhost:5173
+      - http://127.0.0.1:5173
+      - https://solar-bloom-4edfdc9f88-japaneast.webapp.fabricapps.net
   data:
-    enabled: false
+    enabled: true
     path: packages/data
     buildCommand: npm run build
+    dialect: mssql
   staticHosting:
     enabled: true
     path: packages/frontend
@@ -24,3 +34,22 @@ services:
     assetAccess: protected
     embedded:
       only: false
+  storage:
+    enabled: true
+    path: packages/storage
+  functions:
+    enabled: true
+    path: packages/functions
+    buildCommand: npm run build
+    auth:
+      type: application
+connectors:
+  - name: coffee
+    type: fabric-sqlanalytics
+    config:
+      workspaceId: 9aba7003-70a1-4fba-b68c-fd8401a4a7ea
+      itemId: ec2e7525-b2be-4eda-ac5b-c2a539b556aa
+    auth:
+      type: application
+    operations:
+      - name: read

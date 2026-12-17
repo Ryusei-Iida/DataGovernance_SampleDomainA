@@ -1,4 +1,101 @@
-# Universal App Template
+# Contoso Coffee / Fabric App Lab
+
+## デモの構成
+
+認証済みユーザー向けのデモです。実サービスの処理経路と成否を
+「いま、何が使われた？」に表示します。固定応答の疑似AIやダミー分析値は使いません。
+
+| 操作 | 実際に使用するサービス |
+| --- | --- |
+| 業務依頼の追加・編集 | Form → Function `saveRequest` → Rayfin Database `Item` |
+| 業務依頼の削除・再読込 | Rayfin Database（本人の行に限定） |
+| 画像・PDF・テキストなどの保存／取得／削除 | Storage `Attachment` → OneLake（本人のファイルに限定、最大10MB） |
+| 年別・月別の受注分析 | Connector `coffee` → `LH_ContosoCoffee` SQL analytics endpoint |
+| AIチャットからの登録 | Function `chat` → 既存Foundryモデル → 提案 → ユーザー確認 → `saveRequest` |
+| AIチャットからの分析表示 | Foundry `show_sales`ツール → コネクタ → 実データ表示 |
+| 音声入力 | Microphone → PCM WAV → Function `transcribe` → Azure AI Speech → 編集可能な文字入力 |
+
+フォームはDBへの保存が完了してからクリアします。APIの失敗は画面に表示します。
+一覧は依頼の最新50件・ファイルの最初の50件を表示し、それ以上ある場合は明記します。
+チャット履歴は画面内のみで、リロードすると消えます。依頼・ファイルはFabricに永続化します。
+ファイルの内容のAI検索・OCR・RAGは実装対象外です。
+
+### 分析データ
+
+リポジトリの `Notebook_1.Notebook/notebook-content.py` を
+`LH_ContosoCoffee` を既定Lakehouseとして実行し、Filesの注文CSVを
+`contoso_monthly_sales` Deltaテーブルへ集計します。その後SQL analyticsの
+メタデータを同期します。Notebook実行には利用可能なSparkプールが必要です。
+
+分析金額は `total_incl_tax` の合計です。税込・送料込みで、返品・取消を含む
+全注文の金額であり、返品控除後の純売上とは異なります。
+データは [Contoso Coffee dummy data](https://static.zenn.studio/permanent/contest/microsoft-fabric-2026/contoso-coffee-dummy-data.zip)
+（CC BY 4.0）の架空データです。出典のREADME・LICENSEはLakehouseのFilesに保持します。
+LakehouseはPK/FKメタデータを公開していないため、コネクタはkeyless・read-onlyです。
+SDK 2.1.0のデコレーター型は`null`を許可しないため宣言ではoptionalを使用し、
+受信境界ではNULL／欠落を検証して数値を補完しません。
+
+### AI・音声の前提
+
+**Foundry IQやAzure AI Searchは必須ではありません。**
+既存Foundryのツール呼び出し対応モデル `iida-gpt-6-luna` をResponses APIで使用します。
+モデルのtool callingをアプリが実行する構成です。GitHub Copilotや
+Foundry Agent Serviceの永続エージェントを組み込んだものではありません。
+Fabricとは別テナントのため、APIキーをFabricシークレットで管理します。
+モデルの利用にはAzure側の課金・クォータ・ネットワーク制約が適用されます。
+
+音声の実動作には **Azure AI Speechリソースが別途必要**です。
+マイク権限のあるHTTPS上のEdge／Chromeを想定しています。
+最大25秒で録音を止め、16kHz・16bit・モノラルWAVに変換して送信します。
+認識結果を編集してからチャットを送信でき、音声だけで無確認のDB保存はしません。
+アプリ内にSpeechのキー・リソーストークンを公開しません。
+
+アプリルートの対話式ターミナルで次を実行し、マスク入力欄に設定してください。
+キーをチャット・ソース・コマンド引数に貼らないでください。
+
+```powershell
+npx.cmd rayfin secret set FOUNDRY_API_KEY
+npx.cmd rayfin secret set SPEECH_KEY
+npx.cmd rayfin secret set SPEECH_ENDPOINT
+```
+
+`SPEECH_ENDPOINT` はSpeechのカスタムサブドメインのルートURL
+（`https://<resource>.cognitiveservices.azure.com/`）です。
+未設定時は失敗理由を明示し、ブラウザー音声認識へ無断で切り替えません。
+キー設定後に必ずデプロイ済みアプリで実呼び出しを確認してください。
+
+### デモ手順
+
+1. Microsoftでサインインし、フォームから依頼を登録。リロード後に編集して保存。
+2. デモ用PDF／画像／テキストをアップロード。リロード後にダウンロードして内容を確認。
+3. 2024〜2026年を選択して受注分析を表示し、集計行と金額を確認。
+4. チャットに「店舗の販促ポスター作成を依頼として登録」と入力し、提案を確認して保存。
+5. チャットに「2025年の受注分析を表示」と入力し、コネクタ実行結果を確認。
+6. Speech設定後、「音声入力」→話す→停止→認識結果を編集→送信。
+7. テスト用依頼・ファイルは、確認ボタン付きの削除操作で後片付け。
+
+### デプロイ済み環境での確認結果（2026-12-17）
+
+[公開アプリ](https://solar-bloom-4edfdc9f88-japaneast.webapp.fabricapps.net) は
+Microsoftサインイン必須です。Database・Storage・Connector・Functions・
+静的ホスティングの適用と、`coffee` の生成成功を確認しています。
+
+- フォームの登録 → リロード → 編集 → リロード → 削除 → リロードを確認。
+- テキストのアップロード → リロード → 取得BlobのUTF-8内容一致（52バイト）
+  → 削除 → リロードを確認。自動ブラウザーのdownloadイベントは取得できないため、
+  ローカルへのファイル保存までは検証していません。
+- 実Foundry呼び出しによる登録提案、確認後のDB保存、`show_sales` による分析表示を確認。
+- 画面のKPIとコネクタが返した集計行の合計が一致。
+
+| 年 | 集計行数 | 受注金額（円） | 注文数 |
+| --- | ---: | ---: | ---: |
+| 2024 | 31 | 393,891,676 | 154,845 |
+| 2025 | 36 | 482,933,802 | 178,958 |
+| 2026 | 30 | 445,295,235 | 160,120 |
+
+型チェック・ビルド・lint・78件のテストが成功。幅1440pxと390pxで横のはみ出しがなく、
+再読込時のアプリのconsole/renderエラーは0件でした。
+**Speechリソースは準備待ちで、実マイク入力・音声認識は未検証です。**
 
 ## この環境での準備
 
@@ -11,6 +108,14 @@ $env:PATH = "$env:LOCALAPPDATA\FabricDevTools\node-v24.24.0-win-x64;$env:PATH"
 $env:NODE_USE_SYSTEM_CA = "1"
 node --version
 npm run build
+```
+
+Functions開発にはAzure Functions Core Tools v4も必要です。
+このPCではユーザー専用の `FabricDevTools\functions-core-tools` に導入しています。
+
+```powershell
+$env:PATH = "$env:LOCALAPPDATA\FabricDevTools\functions-core-tools;$env:PATH"
+func --version
 ```
 
 `npm run dev` は Fabric 上にバックエンドを作成または更新するため、
@@ -35,7 +140,9 @@ The application is an npm workspace with one control root and three base package
 ├── packages/
 │   ├── frontend/                # React, Vite, UI, and static output
 │   ├── data/                    # Entity registration and data schema exports
-│   └── shared/                  # Isomorphic contracts shared across runtimes
+│   ├── shared/                  # Isomorphic contracts shared across runtimes
+│   ├── functions/               # Server-side CRUD, Foundry, and Speech calls
+│   └── storage/                 # Attachment folder and access policy
 └── scripts/                     # Capability-pack tooling and template checks
 ```
 
@@ -43,8 +150,8 @@ The packages have stable internal names: `@rayfin-app/frontend`, `@rayfin-app/da
 Scaffolding personalizes only the root package name; it does not rename member packages, local dependency keys, or import specifiers.
 The root coordinates the workspace but is not another application package.
 
-The base does not include `packages/functions`.
-That package is created only when the functions capability is applied.
+The base template does not include `packages/functions` or `packages/storage`.
+Both capabilities have been applied in this demo.
 
 ## Root and package commands
 
@@ -54,11 +161,11 @@ Run the normal workflow from the workspace root:
 | ---------------------------- | --------------------------------------------------------------------- |
 | `npm run dev`                | Provisions or updates the Fabric backend and starts the frontend.     |
 | `npm run dev:frontend`       | Starts only the frontend development server.                          |
-| `npm run build`              | Builds shared contracts, data definitions, and the frontend in order. |
+| `npm run build`              | Builds shared contracts, Functions, Storage, data, and frontend in order. |
 | `npm run build:fabric`       | Builds the workspace with the frontend's Fabric packaging behavior.   |
 | `npm run typecheck`          | Type-checks the referenced workspace projects.                        |
 | `npm run lint`               | Lints the frontend package.                                           |
-| `npm test`                   | Runs the frontend test suite.                                         |
+| `npm test`                   | Runs frontend and Functions tests (build Functions first).            |
 | `npm run preview`            | Previews the built frontend.                                          |
 | `npm run pack:add -- <pack>` | Applies a capability pack and installs its dependencies.              |
 | `npm run rayfin:up`          | Provisions or updates the app's Fabric resources.                     |
@@ -77,11 +184,11 @@ Rayfin service commands run from each configured service path, so service build 
 
 - Data uses `packages/data` and runs `npm run build` there.
 - Static hosting uses `packages/frontend`, runs `npm run build:fabric` there, and packages `packages/frontend/dist`.
-- Functions remains disabled until its pack configures `packages/functions`.
+- このデモではFunctionsが有効で、`packages/functions` を使用します。
 
 ## The starting view
 
-`packages/frontend/src/App.tsx` starts on a short introduction to what a Fabric App can do.
+`packages/frontend/src/App.tsx` implements the authenticated Contoso Coffee demo.
 The introduction and live source activity ship in every scaffold.
 The optional Finley mascot is off by default.
 Default scaffolds contain no companion code, styles, or tests.
