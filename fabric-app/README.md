@@ -47,6 +47,8 @@ Fabricとは別テナントのため、APIキーをFabricシークレットで�
 音声の実動作には **Azure AI Speechリソースが別途必要**です。
 マイク権限のあるHTTPS上のEdge／Chromeを想定しています。
 最大25秒で録音を止め、16kHz・16bit・モノラルWAVに変換して送信します。
+AudioWorkletでPCMを直接取得します。ブラウザーによっては録音できるWebM／MP4を
+`decodeAudioData`で読み直せないため、圧縮形式への録音・再デコードは行いません。
 認識結果を編集してからチャットを送信でき、音声だけで無確認のDB保存はしません。
 アプリ内にSpeechのキー・リソーストークンを公開しません。
 
@@ -60,7 +62,10 @@ npx.cmd rayfin secret set SPEECH_ENDPOINT
 ```
 
 `SPEECH_ENDPOINT` はSpeechのカスタムサブドメインのルートURL
-（`https://<resource>.cognitiveservices.azure.com/`）です。
+（`https://<resource>.cognitiveservices.azure.com/`）、またはリージョン別のルートURL
+（例：`https://japaneast.stt.speech.microsoft.com/`）です。
+キーは同じリソースのものを使用し、リージョン別URLではリソースのリージョンを一致させます。
+プロジェクトURLやAPIパス、クエリ文字列は指定しません。
 未設定時は失敗理由を明示し、ブラウザー音声認識へ無断で切り替えません。
 キー設定後に必ずデプロイ済みアプリで実呼び出しを確認してください。
 
@@ -95,7 +100,15 @@ Microsoftサインイン必須です。Database・Storage・Connector・Function
 
 型チェック・ビルド・lint・78件のテストが成功。幅1440pxと390pxで横のはみ出しがなく、
 再読込時のアプリのconsole/renderエラーは0件でした。
-**Speechリソースは準備待ちで、実マイク入力・音声認識は未検証です。**
+この時点ではSpeechリソースは準備待ちでした。
+
+### 音声入力の追加確認（2026-12-18）
+
+- `Unable to decode audio data` を実ブラウザーで再現し、AudioWorkletによるPCM直接取得へ修正。
+- 登録済みの `https://japaneast.stt.speech.microsoft.com` を公式のリージョン別API経路で使用。
+- 修正版を既存アプリへデプロイ。型・ビルド・lint、フロント76件とFunctions5件のテストが成功。
+- ユーザーの実マイクで文字化 → 送信 → Foundry → Lakehouse分析表示まで成功。
+  共有画面でも「成功 / 音声認識」と2025年・36行・受注金額482,933,802円を確認。
 
 ## この環境での準備
 

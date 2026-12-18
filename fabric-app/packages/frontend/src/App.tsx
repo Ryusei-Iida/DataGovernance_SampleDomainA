@@ -10,7 +10,7 @@ import { Coffee, Database, FolderOpen, Mic, Moon, Sparkles, Sun } from 'lucide-r
 import { validateRequest, type ChatResult } from '@rayfin-app/shared';
 import { getRayfinClient } from '@/lib/rayfin-client';
 import { useAppTheme } from '@/hooks/use-theme';
-import { audioToBase64 } from '@/lib/speech';
+import { startPcmRecording, type PcmRecording } from '@/lib/speech';
 import {
   downloadFile, listFiles, listRequests, listSales,
   type RequestRow, type SalesRow, type StoredFiles,
@@ -54,7 +54,7 @@ function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [proposal, setProposal] = useState<ChatResult | null>(null);
   const [recording, setRecording] = useState(false);
-  const recorder = useRef<MediaRecorder | null>(null);
+  const recorder = useRef<PcmRecording | null>(null);
   const recordingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const alive = useRef(true);
 
@@ -134,11 +134,7 @@ function App() {
     return () => {
       cancelled = true; alive.current = false;
       clearTimeout(recordingTimer.current);
-      if (recorder.current) {
-        recorder.current.onstop = null;
-        if (recorder.current.state !== 'inactive') recorder.current.stop();
-        recorder.current.stream.getTracks().forEach((track) => track.stop());
-      }
+      recorder.current?.dispose();
     };
   }, []);
 
@@ -178,42 +174,43 @@ function App() {
   }
 
   async function startRecording() {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') {
       throw new Error('このブラウザーは録音に対応していません。HTTPSでEdgeまたはChromeを使用してください。');
     }
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const chunks: Blob[] = [];
     try {
-      const media = new MediaRecorder(stream);
-      recorder.current = media;
-      media.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-      media.onerror = () => {
-        trace('録音', 'Microphone', false, '録音に失敗しました。マイクの権限を確認してください。');
-        media.onstop = null;
-        if (media.state !== 'inactive') media.stop();
-        stream.getTracks().forEach((track) => track.stop());
+      const capture = await startPcmRecording(stream, (error) => {
         clearTimeout(recordingTimer.current); setRecording(false);
-      };
-      media.onstop = () => {
-        clearTimeout(recordingTimer.current);
-        stream.getTracks().forEach((track) => track.stop());
-        setRecording(false);
-        if (!alive.current) return;
-        void attempt('音声認識', 'Microphone → Function → Azure AI Speech', async () => {
-          const audioBase64 = await audioToBase64(new Blob(chunks, { type: media.mimeType }));
-          const result = await (await getRayfinClient()).functions.transcribe.invoke({ audioBase64 });
-          if (!result.ok) throw new Error(result.message);
-          setChat(result.text);
-          return result.message;
-        });
-      };
-      media.start(); setRecording(true);
-      recordingTimer.current = setTimeout(() => { if (media.state !== 'inactive') media.stop(); }, 25000);
+        recorder.current = null;
+        if (alive.current) trace('録音', 'Microphone → PCM WAV', false, error.message);
+      });
+      if (!alive.current) { capture.dispose(); return '録音を取り消しました。'; }
+      recorder.current = capture; setRecording(true);
+      recordingTimer.current = setTimeout(stopRecording, 25000);
     } catch (error) {
       stream.getTracks().forEach((track) => track.stop());
       throw error;
     }
     return '録音中です。25秒で自動停止します。停止後にAzure AI Speechへ送信します。';
+  }
+
+  function stopRecording() {
+    const capture = recorder.current;
+    if (!capture) return;
+    recorder.current = null;
+    clearTimeout(recordingTimer.current); setRecording(false);
+    void attempt('音声認識', 'Microphone → Function → Azure AI Speech', async () => {
+      try {
+        const audioBase64 = await capture.stop();
+        if (!alive.current) return '音声認識を取り消しました。';
+        const result = await (await getRayfinClient()).functions.transcribe.invoke({ audioBase64 });
+        if (!result.ok) throw new Error(result.message);
+        setChat(result.text);
+        return result.message;
+      } finally {
+        capture.dispose();
+      }
+    });
   }
 
   const monthly = new Map<string, number>();
@@ -355,7 +352,7 @@ function App() {
                 <div className="flex flex-wrap gap-200">
                   <button className={button} disabled={busy || recording || !chat.trim()}>送信</button>
                   <button type="button" className={secondary} disabled={busy} onClick={() => {
-                    if (recording) { recorder.current?.stop(); } else { void attempt('録音開始', 'Microphone → PCM WAV', startRecording); }
+                    if (recording) { stopRecording(); } else { void attempt('録音開始', 'Microphone → PCM WAV', startRecording); }
                   }}><span className="flex items-center gap-200"><Mic className="icon-size-300" />{recording ? '録音停止' : '音声入力'}</span></button>
                 </div>
                 <p className="text-200 text-muted-foreground">音声は最大25秒。停止後にAzure AI Speechで文字化し、送信前に編集できます。Speechリソースとシークレットの設定が必要です。</p>

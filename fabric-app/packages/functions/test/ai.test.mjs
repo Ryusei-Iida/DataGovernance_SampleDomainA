@@ -51,5 +51,40 @@ test('Speech rejects arbitrary endpoints and non-WAV input before any network ca
   const fetchMock = mock.method(globalThis, 'fetch', () => { throw new Error('must not call'); });
   assert.equal((await recognizeSpeech('YWJj', 'https://example.com/', 'test-credential')).ok, false);
   assert.equal((await recognizeSpeech('YWJj', 'https://speech-demo.cognitiveservices.azure.com/', 'test-credential')).ok, false);
+  for (const endpoint of [
+    'https://japaneast.stt.speech.microsoft.com.attacker.example/',
+    'https://user:password@japaneast.stt.speech.microsoft.com/',
+    'http://japaneast.stt.speech.microsoft.com/',
+    'https://japaneast.stt.speech.microsoft.com/?redirect=example.com',
+    'https://japaneast.stt.speech.microsoft.com/api/projects/demo',
+  ]) {
+    assert.equal((await recognizeSpeech('YWJj', endpoint, 'test-credential')).ok, false);
+  }
   assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('Speech routes custom and regional endpoints to their respective API paths', async (t) => {
+  t.after(() => mock.restoreAll());
+  const audio = Buffer.alloc(46);
+  audio.write('RIFF', 0); audio.writeUInt32LE(38, 4);
+  audio.write('WAVEfmt ', 8); audio.writeUInt32LE(16, 16);
+  audio.writeUInt16LE(1, 20); audio.writeUInt16LE(1, 22);
+  audio.writeUInt32LE(16000, 24); audio.writeUInt32LE(32000, 28);
+  audio.writeUInt16LE(2, 32); audio.writeUInt16LE(16, 34);
+  audio.write('data', 36); audio.writeUInt32LE(2, 40);
+  const fetchMock = mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    RecognitionStatus: 'Success', DisplayText: '分析を表示してください。',
+  })));
+  for (const [endpoint, path] of [
+    ['https://speech-demo.cognitiveservices.azure.com/', '/stt/speech/recognition/conversation/cognitiveservices/v1'],
+    ['https://japaneast.stt.speech.microsoft.com', '/speech/recognition/conversation/cognitiveservices/v1'],
+  ]) {
+    const result = await recognizeSpeech(audio.toString('base64'), endpoint, 'test-credential');
+    assert.equal(result.ok, true);
+    const [url, options] = fetchMock.mock.calls.at(-1).arguments;
+    assert.equal(url.pathname, path);
+    assert.equal(url.searchParams.get('language'), 'ja-JP');
+    assert.equal(options.headers['Ocp-Apim-Subscription-Key'], 'test-credential');
+    assert.deepEqual(options.body, audio);
+  }
 });

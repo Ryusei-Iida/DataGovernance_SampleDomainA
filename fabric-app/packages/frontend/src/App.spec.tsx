@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { encodePcmWav } from '@/lib/speech';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { encodePcmWav, startPcmRecording } from '@/lib/speech';
 import { validateRequest } from '@rayfin-app/shared';
 
 const api = vi.hoisted(() => ({
@@ -28,6 +28,8 @@ beforeEach(() => {
   api.listFiles.mockResolvedValue({ items: [], hasMore: false });
   api.listSales.mockResolvedValue([]);
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Fabric demo', () => {
   it('renders service paths and reports source failure without fabricated figures', async () => {
@@ -68,6 +70,70 @@ describe('Fabric demo', () => {
 });
 
 describe('input and audio boundaries', () => {
+  function audioHost() {
+    const track = { stop: vi.fn() };
+    const stream = { getTracks: () => [track] };
+    const close = vi.fn().mockResolvedValue(undefined);
+    const disconnect = vi.fn();
+    const addModule = vi.fn().mockResolvedValue(undefined);
+    const port: {
+      onmessage: ((event: MessageEvent<unknown>) => void) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    } = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+    port.postMessage.mockImplementation(() => {
+      port.onmessage?.(new MessageEvent('message', { data: 'stopped' }));
+    });
+    vi.stubGlobal('AudioContext', class {
+      state = 'running';
+      sampleRate = 16000;
+      destination = {};
+      audioWorklet = { addModule };
+      close = close;
+      resume = vi.fn().mockResolvedValue(undefined);
+      createMediaStreamSource = vi.fn(() => ({ connect: vi.fn(), disconnect }));
+    });
+    vi.stubGlobal('AudioWorkletNode', class {
+      port = port;
+      connect = vi.fn();
+      disconnect = disconnect;
+    });
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:pcm-test'), revokeObjectURL: vi.fn() });
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => stream } });
+    return { track, close, port, addModule };
+  }
+
+  it('captures PCM without decoding a compressed recording and flushes before releasing the mic', async () => {
+    const host = audioHost();
+    const onError = vi.fn();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const recording = await startPcmRecording(stream, onError);
+    host.port.onmessage?.(new MessageEvent('message', { data: new Float32Array([-1, 0, 1]) }));
+    const base64 = await recording.stop();
+    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    const wav = new DataView(bytes.buffer);
+    expect(wav.getUint32(24, true)).toBe(16000);
+    expect(wav.getUint32(40, true)).toBe(6);
+    expect(wav.getInt16(44, true)).toBe(-32768);
+    expect(host.port.postMessage).toHaveBeenCalledWith('stop');
+    expect(host.track.stop).toHaveBeenCalledTimes(1);
+    expect(host.close).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+    recording.dispose();
+    expect(host.track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the mic when PCM setup fails and rejects an empty capture', async () => {
+    const host = audioHost();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    host.addModule.mockRejectedValueOnce(new Error('worklet unavailable'));
+    await expect(startPcmRecording(stream, vi.fn())).rejects.toThrow('worklet unavailable');
+    expect(host.track.stop).toHaveBeenCalledTimes(1);
+    const empty = await startPcmRecording(stream, vi.fn());
+    await expect(empty.stop()).rejects.toThrow('音声を取得できませんでした');
+    expect(host.track.stop).toHaveBeenCalledTimes(2);
+  });
+
   it('validates trimmed request limits', () => {
     expect(validateRequest('  依頼  ', ' 内容 ')).toEqual({ title: '依頼', notes: '内容' });
     expect(() => validateRequest(' ', '')).toThrow();

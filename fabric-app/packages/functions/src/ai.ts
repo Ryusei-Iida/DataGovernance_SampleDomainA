@@ -155,9 +155,11 @@ export async function recognizeSpeech(
   } catch {
     return failure('SPEECH_ENDPOINTに有効なHTTPSエンドポイントを設定してください。');
   }
-  if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.cognitiveservices\.azure\.com$/i.test(url.hostname) ||
+  const customEndpoint = /^[a-z0-9-]+\.cognitiveservices\.azure\.com$/i.test(url.hostname);
+  const regionalEndpoint = /^[a-z0-9-]+\.stt\.speech\.microsoft\.com$/i.test(url.hostname);
+  if (url.protocol !== 'https:' || (!customEndpoint && !regionalEndpoint) ||
       url.username || url.password || url.port || url.search || url.hash || url.pathname !== '/') {
-    return failure('SpeechのカスタムサブドメインのHTTPSルートURLを設定してください。');
+    return failure('SpeechのHTTPSルートURL（<resource>.cognitiveservices.azure.com または <region>.stt.speech.microsoft.com）を設定してください。');
   }
   const audio = Buffer.from(audioBase64, 'base64');
   if (audio.length < 46 || audio.toString('ascii', 0, 4) !== 'RIFF' ||
@@ -168,7 +170,7 @@ export async function recognizeSpeech(
       audio.readUInt32LE(40) !== audio.length - 44 || audio.length > 960044) {
     return failure('16kHz・16bit・モノラル、30秒以内のPCM WAVが必要です。');
   }
-  url.pathname = '/stt/speech/recognition/conversation/cognitiveservices/v1';
+  url.pathname = `${customEndpoint ? '/stt' : ''}/speech/recognition/conversation/cognitiveservices/v1`;
   url.searchParams.set('language', 'ja-JP');
   url.searchParams.set('format', 'simple');
   let response: Response;
