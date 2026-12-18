@@ -1,0 +1,49 @@
+{
+  "$schema": "https://github.com/Azure/data-api-builder/releases/download/v1.5.56/dab.draft.schema.json",
+  "entities": {
+    "ContosoMonthlySales": {
+      "source": "dbo.contoso_monthly_sales",
+      "permissions": [
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        }
+      ],
+      "x-schema": {
+        "fields": {
+          "id": {
+            "dbType": "VARCHAR(MAX)",
+            "nullable": true
+          },
+          "year": {
+            "dbType": "INT",
+            "nullable": true
+          },
+          "month": {
+            "dbType": "VARCHAR(MAX)",
+            "nullable": true
+          },
+          "channel": {
+            "dbType": "VARCHAR(MAX)",
+            "nullable": true
+          },
+          "order_count": {
+            "dbType": "INT",
+            "nullable": true
+          },
+          "total_sales": {
+            "dbType": "DECIMAL(18,2)",
+            "nullable": true
+          }
+        },
+        "constraints": {}
+      },
+      "mappings": {
+        "order_count": "orderCount",
+        "total_sales": "totalSales"
+      }
+    }
+  }
+}

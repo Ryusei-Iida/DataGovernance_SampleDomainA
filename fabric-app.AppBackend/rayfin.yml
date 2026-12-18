@@ -1,0 +1,43 @@
+services:
+  auth:
+    expiryInMinutes: 60
+    password:
+      enabled: false
+    fabric:
+      enabled: true
+      externalEntraExchange: true
+    allowedRedirectUris:
+    - http://localhost:5173
+    - http://127.0.0.1:5173
+    enabled: true
+  data:
+    dialect: mssql
+    allowIntrospection: false
+    enabled: true
+  storage:
+    enabled: true
+  staticHosting:
+    indexDocument: index.html
+    anonymousAccess: false
+    embedded:
+      only: false
+    enabled: true
+  functions:
+    auth:
+      type: application
+    enabled: true
+connectors:
+  coffee:
+    connector: fabric-sqlanalytics
+    operations:
+    - name: read
+    auth:
+      type: application
+    config:
+      workspaceId: 9aba7003-70a1-4fba-b68c-fd8401a4a7ea
+      itemId: ec2e7525-b2be-4eda-ac5b-c2a539b556aa
+secrets:
+- name: FOUNDRY_API_KEY
+- name: MODEL_API_KEY
+- name: SPEECH_ENDPOINT
+- name: SPEECH_KEY

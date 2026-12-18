@@ -1,0 +1,73 @@
+{
+  "$schema": "https://github.com/Azure/data-api-builder/releases/latest/download/dab.draft.schema.json",
+  "entities": {
+    "Item": {
+      "source": "Items",
+      "permissions": [
+        {
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "*",
+              "policy": {
+                "database": "@claims.sub eq @item.owner_id"
+              }
+            }
+          ]
+        }
+      ],
+      "x-schema": {
+        "fields": {
+          "id": {
+            "dbType": "UNIQUEIDENTIFIER",
+            "nullable": false,
+            "defaultValue": null
+          },
+          "title": {
+            "dbType": "NVARCHAR(200)",
+            "nullable": false,
+            "defaultValue": null
+          },
+          "notes": {
+            "dbType": "NVARCHAR(2000)",
+            "nullable": true,
+            "defaultValue": null
+          },
+          "done": {
+            "dbType": "BIT",
+            "nullable": false,
+            "defaultValue": false
+          },
+          "createdAt": {
+            "dbType": "DATETIME2",
+            "nullable": false,
+            "defaultValue": null
+          },
+          "owner_id": {
+            "dbType": "NVARCHAR(200)",
+            "nullable": false,
+            "defaultValue": null
+          }
+        },
+        "constraints": {
+          "primaryKey": {
+            "name": "PK_Items",
+            "columns": [
+              "id"
+            ]
+          },
+          "foreignKeys": [],
+          "checkConstraints": [
+            {
+              "name": "CK_Items_title_minlen",
+              "expression": "LEN([title]) \u003E= 1"
+            }
+          ],
+          "uniqueConstraints": []
+        }
+      },
+      "relationships": null,
+      "mappings": null
+    }
+  }
+}

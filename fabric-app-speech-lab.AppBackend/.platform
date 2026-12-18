@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "AppBackend",
+    "displayName": "fabric-app-speech-lab"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "9a97652a-5436-8575-45fd-4bd729020901"
+  }
+}
